@@ -129,7 +129,7 @@ DECLARE
 BEGIN
   target_contact := CASE WHEN TG_OP = 'DELETE' THEN OLD.contact_id ELSE NEW.contact_id END;
   UPDATE public.contacts SET updated_at = now() WHERE id = target_contact;
-  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+  IF TG_OP = 'DELETE' THEN\n    RETURN OLD;\n  END IF;\n  RETURN NEW;
 END;
 $$;
 
