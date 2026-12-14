@@ -117,6 +117,15 @@ function syncSheetToCrm_() {
     const rowValues = values[sheetRow - 1];
     if (!rowValues.some(function (v) { return String(v || '').trim() !== ''; })) continue;
     const rowObject = rowToObject_(headers, rowValues);
+    const formulaRow = formulas[sheetRow - 1] || [];
+    if (formulaRow[phoneColumn - 1]) {
+      writeCell_(sheet, sheetRow, columns._sutra_sync_status, 'ERROR: phone must be a fixed value, not a formula.');
+      continue;
+    }
+    // Formula cells are sheet-owned: do not import their calculated values into CRM.
+    headers.forEach(function (header, index) {
+      if (header && formulaRow[index]) delete rowObject[header];
+    });
     const rowId = String(rowObject._sutra_row_id || '').trim();
     const phone = normalizePhone_(rowValues[phoneColumn - 1]);
     if (!rowId && !phone) continue;
@@ -125,7 +134,7 @@ function syncSheetToCrm_() {
       continue;
     }
     const base = parseState_(rowObject._sutra_sync_state);
-    if (rowId && base && !sheetRowChanged_(headers, rowValues, base, headerMap)) continue;
+    if (rowId && base && !sheetRowChanged_(headers, rowValues, base, formulaRow)) continue;
     if (!hasPhoneForCreate_(rowObject, rowId, phone)) {
       writeCell_(sheet, sheetRow, columns._sutra_sync_status, 'ERROR: add a valid phone number with country code.');
       continue;
@@ -241,8 +250,9 @@ function refreshFromCrm_() {
       Object.keys(crmRow).forEach(function (key) {
         if (key.indexOf('_sutra_') !== 0) crmSnapshot[key] = String(crmRow[key] == null ? '' : crmRow[key]);
       });
-      const rowValues = sheet.getRange(targetRow, 1, 1, sheet.getLastColumn()).getDisplayValues()[0];
-      const current = rowToObject_(headers, rowValues);
+      const rowRange = sheet.getRange(targetRow, 1, 1, sheet.getLastColumn());
+      const rowValues = rowRange.getDisplayValues()[0];
+      const formulaRow = rowRange.getFormulas()[0];
       const updates = {};
       const nextBase = Object.assign({}, base);
       const rowConflicts = [];
@@ -253,6 +263,12 @@ function refreshFromCrm_() {
         const currentValue = String(rowValues[column - 1] == null ? '' : rowValues[column - 1]).trim();
         const baseValue = getCaseInsensitive_(base, key);
         const crmValue = crmSnapshot[key];
+        // Formula cells remain owned by the spreadsheet. Advance their baseline,
+        // but never write into the formula cell or treat its calculated result as an edit.
+        if (formulaRow[column - 1]) {
+          nextBase[key] = crmValue;
+          return;
+        }
         const sheetChanged = currentValue !== baseValue;
         const crmChanged = crmValue !== baseValue;
 
@@ -374,10 +390,10 @@ function parseState_(value) {
   }
 }
 
-function sheetRowChanged_(headers, values, base, headerMap) {
+function sheetRowChanged_(headers, values, base, formulaRow) {
   for (let index = 0; index < headers.length; index++) {
     const header = headers[index];
-    if (!header || normalizeHeader_(header).indexOf('_sutra_') === 0) continue;
+    if (!header || normalizeHeader_(header).indexOf('_sutra_') === 0 || formulaRow[index]) continue;
     const current = String(values[index] == null ? '' : values[index]).trim();
     const previous = getCaseInsensitive_(base, header);
     if (current !== previous) return true;
