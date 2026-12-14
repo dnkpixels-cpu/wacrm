@@ -20,13 +20,13 @@ const ROLE_CHIP: Record<AccountRole, { icon: typeof Crown; labelKey: string; cla
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
-interface NavItem { href: string; labelKey: string; icon: typeof LayoutDashboard; beta?: boolean; feature?: string; }
+interface NavItem { href: string; labelKey: string; icon: typeof LayoutDashboard; beta?: boolean; feature?: string; adminOnly?: boolean; }
 const navItems: NavItem[] = [
   { href: "/dashboard", labelKey: "dashboard", icon: LayoutDashboard },
   { href: "/inbox", labelKey: "inbox", icon: MessageSquare },
   { href: "/notifications", labelKey: "notifications", icon: Bell },
   { href: "/contacts", labelKey: "contacts", icon: Users },
-  { href: "/google-sheets", labelKey: "googleSheets", icon: FileSpreadsheet },
+  { href: "/google-sheets", labelKey: "googleSheets", icon: FileSpreadsheet, adminOnly: true },
   { href: "/sessions", labelKey: "sessions", icon: CalendarDays, feature: "sessions" },
   { href: "/pipelines", labelKey: "pipelines", icon: GitBranch },
   { href: "/broadcasts", labelKey: "broadcasts", icon: Radio },
@@ -57,7 +57,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
     return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
   }, [open, onClose]);
 
-  const visibleNavItems = navItems.filter((item) => !item.feature || (!featuresLoading && hasFeature(item.feature)));
+  const visibleNavItems = navItems.filter((item) => (!item.adminOnly || accountRole === 'owner' || accountRole === 'admin') && (!item.feature || (!featuresLoading && hasFeature(item.feature)));
 
   return (
     <>
