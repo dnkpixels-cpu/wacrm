@@ -309,9 +309,10 @@ function ensureTechnicalColumns_(sheet) {
       if (col > sheet.getMaxColumns()) sheet.insertColumnAfter(sheet.getMaxColumns());
       sheet.getRange(1, col).setValue(name);
       map[normalizeHeader_(name)] = col;
-      try { sheet.hideColumns(col); } catch (error) { /* harmless if already hidden */ }
+      try { if (name === '_sutra_sync_status') sheet.showColumns(col); else sheet.hideColumns(col); } catch (error) { /* harmless if already visible or hidden */ }
     }
   });
+  try { sheet.showColumns(map._sutra_sync_status); } catch (error) { /* status column should remain visible */ }
   return {
     _sutra_row_id: map._sutra_row_id,
     _sutra_sync_state: map._sutra_sync_state,
