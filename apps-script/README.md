@@ -25,7 +25,7 @@
 - Do not delete or rename the `_sutra_*` columns. They identify the contact and provide the baseline needed to detect conflicting edits.
 - Existing CRM contacts are matched by phone on first import. Empty sheet cells do not erase existing CRM values during that first match.
 - On later syncs, non-conflicting edits move in either direction. If the same field was changed in both places to different values, the row is marked `CONFLICT`; neither side is overwritten. Make the values match in the CRM and sheet to resolve it.
-- The script updates cells in place. It does not clear, sort, or rewrite the sheet, and it leaves unrelated columns and formulas alone.
+- The script updates cells in place. It does not clear, sort, or rewrite the sheet, and it leaves unrelated columns and formulas alone. Formula cells are treated as sheet-owned: they are neither imported into CRM nor overwritten by CRM refreshes. Use fixed values in any column you want to sync.
 - A sync processes a limited batch at a time to stay within Apps Script execution quotas. Larger sheets continue across subsequent five-minute runs.
 
 ## Security
