@@ -103,7 +103,7 @@ export async function POST(request: Request) {
       secret_encrypted: encrypt(secret),
       enabled: true,
       updated_at: new Date().toISOString(),
-      last_sync_status: 'connected',
+      last_sync_status: 'setup_pending',
       last_sync_error: null,
     })
       .select('id,name,script_url,spreadsheet_metadata,enabled')
