@@ -18,8 +18,14 @@ export async function GET(request: Request) {
 
   const page = Math.max(0, Number(url.searchParams.get('page') ?? 0))
   const from = page * 500
-  const { data: contacts, error } = await db.from('contacts').select('id,name,phone,email,company,updated_at')
-    .eq('account_id', connection.account_id).order('updated_at', { ascending: true }).range(from, from + 499)
+  const { data: links, error: linkError } = await db.from('google_sheet_connection_contacts')
+    .select('contact_id').eq('connection_id', connection.id).eq('account_id', connection.account_id)
+    .order('created_at', { ascending: true }).range(from, from + 499)
+  if (linkError) return NextResponse.json({ error: 'Could not load spreadsheet contacts.' }, { status: 500 })
+  const contactIds = (links ?? []).map((link) => link.contact_id)
+  const { data: contacts, error } = contactIds.length
+    ? await db.from('contacts').select('id,name,phone,email,company,updated_at').eq('account_id', connection.account_id).in('id', contactIds)
+    : { data: [], error: null }
   if (error) return NextResponse.json({ error: 'Could not export contacts.' }, { status: 500 })
   const ids = (contacts ?? []).map((c) => c.id)
   const { data: values } = ids.length ? await db.from('contact_custom_values')
@@ -35,5 +41,5 @@ export async function GET(request: Request) {
   const rows = (contacts ?? []).map((contact) => ({
     ...contact, ...customByContact.get(contact.id), _sutra_row_id: contact.id
   }))
-  return NextResponse.json({ rows, page, has_more: (contacts ?? []).length === 500 })
+  return NextResponse.json({ rows, page, has_more: (links ?? []).length === 500 })
 }
