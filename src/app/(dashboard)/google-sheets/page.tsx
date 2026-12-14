@@ -1,5 +1,5 @@
 'use client'
-import { useCallback,useEffect,useState } from 'react'
+import { useCallback,useEffect,useRef,useState } from 'react'
 import { toast } from 'sonner'
 import { useAuth } from '@/hooks/use-auth'
 import { Button } from '@/components/ui/button'
@@ -9,9 +9,10 @@ import { Badge } from '@/components/ui/badge'
 import { Copy,FileSpreadsheet,Loader2,Plus,RefreshCw,Trash2 } from 'lucide-react'
 type Connection={id:string;name:string;script_url:string;enabled:boolean;last_sync_at:string|null;last_sync_status:string|null;last_sync_error:string|null}
 export default function GoogleSheetsPage(){
+ const initialLoadStarted=useRef(false)
  const {canEditSettings}=useAuth();const [connections,setConnections]=useState<Connection[]>([]);const [url,setUrl]=useState('');const [name,setName]=useState('');const [secret,setSecret]=useState('');const [connectionId,setConnectionId]=useState('');const [loading,setLoading]=useState(true);const [saving,setSaving]=useState(false)
  const load=useCallback(async()=>{const r=await fetch('/api/google-sheets/connections');const d=await r.json();if(!r.ok)toast.error(d.error||'Could not load connections');else setConnections(d.connections||[]);setLoading(false)},[])
- useEffect(()=>{void load()},[load])
+ useEffect(()=>{\n  if(initialLoadStarted.current)return\n  initialLoadStarted.current=true\n  void Promise.resolve().then(load)\n },[load])
  async function connect(){setSaving(true);const r=await fetch('/api/google-sheets/connections',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({script_url:url.trim(),name:name.trim()||'Google Sheets'})});const d=await r.json();setSaving(false);if(!r.ok){toast.error(d.error||'Connection failed');return}setSecret(d.secret);setConnectionId(d.connection.id);setUrl('');setName('');await load()}
  async function remove(id:string){if(!window.confirm('Remove this Google Sheets connection?'))return;const r=await fetch('/api/google-sheets/connections',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});if(!r.ok)toast.error('Could not remove connection');else{toast.success('Connection removed');await load()}}
  async function toggle(c:Connection){const r=await fetch('/api/google-sheets/connections',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:c.id,enabled:!c.enabled})});if(!r.ok)toast.error('Could not update connection');else await load()}
