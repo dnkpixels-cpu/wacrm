@@ -106,6 +106,9 @@ export async function PUT(request: Request) {
         if (insertError) { failures.push(insertError.message); continue }
         contactId = created.id
       }
+      await db.from('google_sheet_connection_contacts').upsert({
+        account_id: connection.account_id, connection_id: connection.id, contact_id: contactId
+      }, { onConflict: 'connection_id,contact_id', ignoreDuplicates: true })
       const known = new Set(['phone','Phone','name','Name','email','Email','company','Company','_sutra_row_id','_sutra_updated_at'])
       for (const [key, rawValue] of Object.entries(row)) {
         if (known.has(key) || rawValue == null || String(key).startsWith('_sutra_')) continue
