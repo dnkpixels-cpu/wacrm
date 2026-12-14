@@ -279,11 +279,14 @@ export async function syncSheetRows(
   for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
     const row = rows[rowIndex]
     const incoming = incomingByRow.get(rowIndex) ?? {}
-    const phone = getRowPhone(row)
     const normalized = normalizedPhonesByRow.get(rowIndex) ?? ''
     const rowId = asText(row._sutra_row_id)
 
-    if (rowId && (rowIdCounts.get(rowId) ?? 0) > 1) {\n      results[rowIndex] = { row_index: rowIndex, status: 'error', error: 'This contact appears more than once in the same spreadsheet.' }\n      errorCount++\n      continue\n    }\n    if (!rowId && !normalized) {
+    if (rowId && (rowIdCounts.get(rowId) ?? 0) > 1) {
+      results[rowIndex] = { row_index: rowIndex, status: 'error', error: 'This contact appears more than once in the same spreadsheet.' }
+      errorCount++
+      continue
+    }\n    if (!rowId && !normalized) {
       results[rowIndex] = { row_index: rowIndex, status: 'skipped', error: 'Add a valid phone number with country code.' }
       continue
     }
