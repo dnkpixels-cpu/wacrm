@@ -45,6 +45,27 @@ function parseState(value: unknown): JsonRecord | null {
   }
 }
 
+export function compareSheetAndCrm(
+  base: JsonRecord,
+  current: JsonRecord,
+  incoming: JsonRecord,
+): { changedKeys: string[]; conflicts: string[] } {
+  const changedKeys: string[] = []
+  const conflicts: string[] = []
+  for (const [key, sheetValue] of Object.entries(incoming)) {
+    const baseValue = base[key] ?? ''
+    const crmValue = current[key] ?? ''
+    const sheetChanged = !sameValue(sheetValue, baseValue)
+    const crmChanged = !sameValue(crmValue, baseValue)
+    if (sheetChanged && crmChanged && !sameValue(sheetValue, crmValue)) {
+      conflicts.push(key)
+    } else if (sheetChanged) {
+      changedKeys.push(key)
+    }
+  }
+  return { changedKeys, conflicts }
+}
+
 async function readSnapshot(
   db: SupabaseClient,
   accountId: string,
@@ -291,19 +312,7 @@ export async function syncSheetRows(
           const initialKeys = Object.keys(incoming).filter((key) => incoming[key] !== '')
           if (initialKeys.length) await applyValues(db, contact.id, incoming, initialKeys, fieldsByName, false)
         } else {
-          const conflicts: string[] = []
-          const changedKeys: string[] = []
-          for (const [key, sheetValue] of Object.entries(incoming)) {
-            const baseValue = base[key] ?? ''
-            const crmValue = current[key] ?? ''
-            const sheetChanged = !sameValue(sheetValue, baseValue)
-            const crmChanged = !sameValue(crmValue, baseValue)
-            if (sheetChanged && crmChanged && !sameValue(sheetValue, crmValue)) {
-              conflicts.push(key)
-            } else if (sheetChanged) {
-              changedKeys.push(key)
-            }
-          }
+          const { conflicts, changedKeys } = compareSheetAndCrm(base, current, incoming)
           if (conflicts.length) {
             results.push({
               row_index: rowIndex,
