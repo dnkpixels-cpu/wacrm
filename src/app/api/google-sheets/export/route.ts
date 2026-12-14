@@ -29,7 +29,7 @@ export async function GET(request: Request) {
   if (error) return NextResponse.json({ error: 'Could not export contacts.' }, { status: 500 })
   const ids = (contacts ?? []).map((c) => c.id)
   const { data: values } = ids.length ? await db.from('contact_custom_values')
-    .select('contact_id,value,custom_fields(field_name)').in('contact_id', ids) : { data: [] as any[] }
+    .select('contact_id,value,custom_fields(field_name)').in('contact_id', ids) : { data: [] as never[] }
   const customByContact = new Map<string, Record<string,string>>()
   for (const value of values ?? []) {
     const field = Array.isArray(value.custom_fields) ? value.custom_fields[0] : value.custom_fields
