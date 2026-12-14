@@ -57,7 +57,11 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
     return () => { document.body.style.overflow = prev; window.removeEventListener("keydown", onKey); };
   }, [open, onClose]);
 
-  const visibleNavItems = navItems.filter((item) => (!item.adminOnly || accountRole === 'owner' || accountRole === 'admin') && (!item.feature || (!featuresLoading && hasFeature(item.feature)));
+  const visibleNavItems = navItems.filter(
+    (item) =>
+      (!item.adminOnly || accountRole === 'owner' || accountRole === 'admin') &&
+      (!item.feature || (!featuresLoading && hasFeature(item.feature))),
+  );
 
   return (
     <>
