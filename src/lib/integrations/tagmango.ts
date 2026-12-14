@@ -112,6 +112,11 @@ export async function getVideoCallAttendees(config: TagMangoConfig, videoCallId:
     { page, limit },
   )
 
-  const body = 'result' in payload && payload.result ? payload.result : payload
-  return body
+  // Normalize both supported API envelopes to the payload shape.
+  // The wrapper's result field is optional, so an `in` check alone
+  // leaves a union return type that leaks into the sync caller.
+  if (Object.prototype.hasOwnProperty.call(payload, 'result')) {
+    return (payload as { result?: VideoCallAttendeesPayload }).result ?? {}
+  }
+  return payload as VideoCallAttendeesPayload
 }
