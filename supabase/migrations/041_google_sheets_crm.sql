@@ -5,6 +5,7 @@ CREATE TABLE IF NOT EXISTS public.google_sheet_connections (
   created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
   name text NOT NULL DEFAULT 'Google Sheets',
   script_url text NOT NULL,
+  spreadsheet_metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
   secret_encrypted text NOT NULL,
   enabled boolean NOT NULL DEFAULT true,
   last_sync_at timestamptz,
@@ -65,3 +66,29 @@ ALTER TABLE public.google_sheet_connection_contacts ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS google_sheet_connection_contacts_read ON public.google_sheet_connection_contacts;
 CREATE POLICY google_sheet_connection_contacts_read ON public.google_sheet_connection_contacts
   FOR SELECT USING (public.is_account_member(account_id, 'viewer'));
+
+-- Enforce that a sheet connection and linked contact always belong to the same account.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_google_sheet_connections_id_account
+  ON public.google_sheet_connections(id, account_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_contacts_id_account
+  ON public.contacts(id, account_id);
+
+DO $$
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'google_sheet_links_connection_account_fk'
+  ) THEN
+    ALTER TABLE public.google_sheet_connection_contacts
+      ADD CONSTRAINT google_sheet_links_connection_account_fk
+      FOREIGN KEY (connection_id, account_id)
+      REFERENCES public.google_sheet_connections(id, account_id) ON DELETE CASCADE;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint WHERE conname = 'google_sheet_links_contact_account_fk'
+  ) THEN
+    ALTER TABLE public.google_sheet_connection_contacts
+      ADD CONSTRAINT google_sheet_links_contact_account_fk
+      FOREIGN KEY (contact_id, account_id)
+      REFERENCES public.contacts(id, account_id) ON DELETE CASCADE;
+  END IF;
+END $$;
