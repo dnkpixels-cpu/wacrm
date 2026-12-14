@@ -48,6 +48,13 @@ async function fetchScriptMetadata(scriptUrl: string): Promise<Record<string, un
     if (data.ok !== true || data.service !== 'SutraAPI Sheets Connector') {
       throw new Error('This URL is not a SutraAPI Google Sheets connector deployment.')
     }
+    if (data.version !== 2) {
+      throw new Error('This Apps Script deployment is out of date. Replace it with the latest connector file and deploy a new version.')
+    }
+    const headers = Array.isArray(data.headers) ? data.headers.map((header) => String(header).trim().toLowerCase()) : []
+    if (!headers.includes('phone')) {
+      throw new Error('Add a column named "phone" in the first row of the spreadsheet, then try again.')
+    }
     return data
   }
   throw new Error('Google Apps Script redirected too many times.')
@@ -79,9 +86,15 @@ export async function POST(request: Request) {
 
     // Verify the endpoint and discover the spreadsheet/tab/header information before saving.
     const metadata = await fetchScriptMetadata(scriptUrl)
-    const secret = crypto.randomBytes(32).toString('hex')
     const db = supabaseAdmin()
-    const { data, error } = await db.from('google_sheet_connections').upsert({
+    const { data: existing, error: existingError } = await db.from('google_sheet_connections')
+      .select('id').eq('account_id', accountId).eq('script_url', scriptUrl).maybeSingle()
+    if (existingError) throw existingError
+    if (existing) {
+      return NextResponse.json({ error: 'This spreadsheet is already connected. Remove the existing connection first to create a new one.' }, { status: 409 })
+    }
+    const secret = crypto.randomBytes(32).toString('hex')
+    const { data, error } = await db.from('google_sheet_connections').insert({
       account_id: accountId,
       created_by: userId,
       name,
@@ -92,7 +105,7 @@ export async function POST(request: Request) {
       updated_at: new Date().toISOString(),
       last_sync_status: 'connected',
       last_sync_error: null,
-    }, { onConflict: 'account_id,script_url' })
+    })
       .select('id,name,script_url,spreadsheet_metadata,enabled')
       .single()
     if (error) throw error
@@ -105,7 +118,7 @@ export async function POST(request: Request) {
     const message = error instanceof Error ? error.message : ''
     if (message.startsWith('Use the deployed') || message.startsWith('Google ') ||
       message.startsWith('Could not read') || message.startsWith('The Apps Script') ||
-      message.startsWith('This URL') || message.startsWith('Google Apps Script')) {
+      message.startsWith('This URL') || message.startsWith('This Apps Script') || message.startsWith('Add a column') || message.startsWith('Google Apps Script')) {
       return NextResponse.json({ error: message }, { status: 400 })
     }
     return toErrorResponse(error)
