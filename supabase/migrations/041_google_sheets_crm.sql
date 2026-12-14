@@ -49,3 +49,19 @@ DROP TRIGGER IF EXISTS set_google_sheet_connections_updated_at ON public.google_
 CREATE TRIGGER set_google_sheet_connections_updated_at
   BEFORE UPDATE ON public.google_sheet_connections
   FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
+
+-- Keep each spreadsheet scoped to the contacts it has imported or edited.
+-- A contact may be linked to multiple connections in the same account.
+CREATE TABLE IF NOT EXISTS public.google_sheet_connection_contacts (
+  account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  connection_id uuid NOT NULL REFERENCES public.google_sheet_connections(id) ON DELETE CASCADE,
+  contact_id uuid NOT NULL REFERENCES public.contacts(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (connection_id, contact_id)
+);
+CREATE INDEX IF NOT EXISTS idx_google_sheet_connection_contacts_contact
+  ON public.google_sheet_connection_contacts(account_id, contact_id);
+ALTER TABLE public.google_sheet_connection_contacts ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS google_sheet_connection_contacts_read ON public.google_sheet_connection_contacts;
+CREATE POLICY google_sheet_connection_contacts_read ON public.google_sheet_connection_contacts
+  FOR SELECT USING (public.is_account_member(account_id, 'viewer'));
