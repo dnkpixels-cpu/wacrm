@@ -160,21 +160,21 @@ async function findContact(
   db: SupabaseClient,
   accountId: string,
   row: IncomingRow,
-): Promise<{ contact: { id: string; name?: string | null; phone: string; email?: string | null; company?: string | null } | null; isNew: boolean }> {
+): Promise<{ id: string; name?: string | null; phone: string; email?: string | null; company?: string | null } | null> {
   const suppliedId = asText(row._sutra_row_id)
   if (suppliedId) {
     const { data, error } = await db.from('contacts')
       .select('id,name,phone,email,company')
       .eq('id', suppliedId).eq('account_id', accountId).maybeSingle()
     if (error) throw new Error('Could not look up the linked contact.')
-    if (data) return { contact: data, isNew: false }
+    if (data) return data
   }
 
   const phoneEntry = Object.entries(row).find(([key]) => keyOf(key) === 'phone')
   const phone = asText(phoneEntry?.[1])
   const normalized = normalizePhone(phone)
   if (!normalized || !/^[1-9]\d{6,14}$/.test(normalized)) {
-    return { contact: null, isNew: false }
+    return null
   }
   const { data, error } = await db.from('contacts')
     .select('id,name,phone,email,company')
@@ -182,7 +182,7 @@ async function findContact(
     .eq('phone_normalized', normalized)
     .maybeSingle()
   if (error) throw new Error('Could not match the contact by phone number.')
-  return { contact: data, isNew: !data }
+  return data
 }
 
 async function applyValues(
@@ -191,7 +191,6 @@ async function applyValues(
   values: JsonRecord,
   changedKeys: string[],
   fieldsByName: Map<string, Field>,
-  isNew: boolean,
 ): Promise<void> {
   const contactUpdate: Record<string, unknown> = {}
   const customUpdates: Array<{ custom_field_id: string; value: string }> = []
@@ -222,17 +221,13 @@ async function applyValues(
     }
   }
 
-  for (const update of customUpdates) {
-    const { error } = await db.from('contact_custom_values').upsert({
-      contact_id: contactId,
-      custom_field_id: update.custom_field_id,
-      value: update.value,
-    }, { onConflict: 'contact_id,custom_field_id' })
-    if (error) throw new Error('Could not update a contact custom field.')
+  if (customUpdates.length) {
+    const { error } = await db.from('contact_custom_values').upsert(
+      customUpdates.map((update) => ({ ...update, contact_id: contactId })),
+      { onConflict: 'contact_id,custom_field_id' },
+    )
+    if (error) throw new Error('Could not update contact custom fields.')
   }
-
-  // New contacts are inserted separately before custom fields are attached.
-  void isNew
 }
 
 export async function syncSheetRows(
@@ -276,7 +271,7 @@ export async function syncSheetRows(
     const row = rows[rowIndex]
     try {
       const incoming = readIncomingValues(row, fieldsByName)
-      const { contact, isNew } = await findContact(db, accountId, row)
+      const contact = await findContact(db, accountId, row)
       let contactId = contact?.id ?? ''
 
       if (!contact) {
@@ -301,7 +296,7 @@ export async function syncSheetRows(
         }
         contactId = created.id
         const customKeys = Object.keys(incoming).filter((key) => !SYSTEM_FIELDS.has(key))
-        if (customKeys.length) await applyValues(db, contactId, incoming, customKeys, fieldsByName, true)
+        if (customKeys.length) await applyValues(db, contactId, incoming, customKeys, fieldsByName)
       } else {
         const current = await readSnapshot(db, accountId, contact.id, Array.from(fieldsByName.values()))
         const base = parseState(row._sutra_sync_state)
@@ -310,7 +305,7 @@ export async function syncSheetRows(
           // First connection to an existing CRM contact: only non-empty sheet values
           // are imported; empty cells must not erase data already held by the CRM.
           const initialKeys = Object.keys(incoming).filter((key) => incoming[key] !== '')
-          if (initialKeys.length) await applyValues(db, contact.id, incoming, initialKeys, fieldsByName, false)
+          if (initialKeys.length) await applyValues(db, contact.id, incoming, initialKeys, fieldsByName)
         } else {
           const { conflicts, changedKeys } = compareSheetAndCrm(base, current, incoming)
           if (conflicts.length) {
@@ -324,7 +319,7 @@ export async function syncSheetRows(
             conflictCount++
             continue
           }
-          if (changedKeys.length) await applyValues(db, contact.id, incoming, changedKeys, fieldsByName, false)
+          if (changedKeys.length) await applyValues(db, contact.id, incoming, changedKeys, fieldsByName)
         }
       }
 
