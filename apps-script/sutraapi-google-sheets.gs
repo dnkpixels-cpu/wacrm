@@ -20,6 +20,12 @@ function doGet() {
 function doPost(e) {
   try {
     const body = JSON.parse((e && e.postData && e.postData.contents) || '{}');
+    if (body.action === 'scheduledSync') {
+      if (body.connection_id !== CONNECTION_ID || body.secret !== SHEET_SECRET) return json_({ ok: false, error: 'Unauthorized' });
+      const inbound = syncSheetToCrm_();
+      const outbound = refreshFromCrm_();
+      return json_({ ok: inbound.ok && outbound.ok, inbound: inbound, outbound: outbound });
+    }
     if (body.action === 'sync') return json_(syncSheetToCrm_());
     if (body.action === 'refresh') return json_(refreshFromCrm_());
     return json_({ ok: false, error: 'Unknown action' });
