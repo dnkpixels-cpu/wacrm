@@ -118,25 +118,120 @@ CREATE TRIGGER google_sheet_links_after_contact_update
   AFTER UPDATE OF name, phone, email, company, updated_at ON public.contacts
   FOR EACH ROW EXECUTE FUNCTION public.touch_google_sheet_links_after_contact_update();
 
+-- Touch each affected contact once per SQL statement, not once per custom value.
+-- This keeps large 500-row sheet imports from issuing thousands of redundant updates.
 CREATE OR REPLACE FUNCTION public.touch_contact_after_custom_value_change()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $$
-DECLARE
-  target_contact uuid;
+AS $
 BEGIN
-  target_contact := CASE WHEN TG_OP = 'DELETE' THEN OLD.contact_id ELSE NEW.contact_id END;
-  UPDATE public.contacts SET updated_at = now() WHERE id = target_contact;
   IF TG_OP = 'DELETE' THEN
-    RETURN OLD;
+    UPDATE public.contacts c
+    SET updated_at = now()
+    FROM (SELECT DISTINCT contact_id FROM old_custom_values) changed
+    WHERE c.id = changed.contact_id;
+  ELSIF TG_OP = 'UPDATE' THEN
+    UPDATE public.contacts c
+    SET updated_at = now()
+    FROM (
+      SELECT contact_id FROM new_custom_values
+      UNION
+      SELECT contact_id FROM old_custom_values
+    ) changed
+    WHERE c.id = changed.contact_id;
+  ELSE
+    UPDATE public.contacts c
+    SET updated_at = now()
+    FROM (SELECT DISTINCT contact_id FROM new_custom_values) changed
+    WHERE c.id = changed.contact_id;
   END IF;
-  RETURN NEW;
+  RETURN NULL;
 END;
-$$;
+$;
 
 DROP TRIGGER IF EXISTS google_sheet_touch_contact_after_custom_value_change ON public.contact_custom_values;
-CREATE TRIGGER google_sheet_touch_contact_after_custom_value_change
-  AFTER INSERT OR UPDATE OR DELETE ON public.contact_custom_values
-  FOR EACH ROW EXECUTE FUNCTION public.touch_contact_after_custom_value_change();
+DROP TRIGGER IF EXISTS google_sheet_touch_contact_after_custom_value_insert ON public.contact_custom_values;
+DROP TRIGGER IF EXISTS google_sheet_touch_contact_after_custom_value_update ON public.contact_custom_values;
+DROP TRIGGER IF EXISTS google_sheet_touch_contact_after_custom_value_delete ON public.contact_custom_values;
+CREATE TRIGGER google_sheet_touch_contact_after_custom_value_insert
+  AFTER INSERT ON public.contact_custom_values
+  REFERENCING NEW TABLE AS new_custom_values
+  FOR EACH STATEMENT EXECUTE FUNCTION public.touch_contact_after_custom_value_change();
+CREATE TRIGGER google_sheet_touch_contact_after_custom_value_update
+  AFTER UPDATE ON public.contact_custom_values
+  REFERENCING OLD TABLE AS old_custom_values NEW TABLE AS new_custom_values
+  FOR EACH STATEMENT EXECUTE FUNCTION public.touch_contact_after_custom_value_change();
+CREATE TRIGGER google_sheet_touch_contact_after_custom_value_delete
+  AFTER DELETE ON public.contact_custom_values
+  REFERENCING OLD TABLE AS old_custom_values
+  FOR EACH STATEMENT EXECUTE FUNCTION public.touch_contact_after_custom_value_change();
+
+-- A new or renamed shared field must appear as a column in each linked sheet.
+-- Mark one representative linked row per connection to trigger an export; the export
+-- includes the complete account field schema, so touching every contact is unnecessary.
+CREATE OR REPLACE FUNCTION public.touch_google_sheet_links_after_custom_field_change()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $
+BEGIN
+  IF TG_OP = 'DELETE' THEN
+    UPDATE public.google_sheet_connection_contacts link
+    SET contact_updated_at = now()
+    FROM (
+      SELECT DISTINCT ON (connection_id) connection_id, contact_id
+      FROM public.google_sheet_connection_contacts
+      WHERE account_id IN (SELECT DISTINCT account_id FROM old_custom_fields)
+      ORDER BY connection_id, created_at
+    ) representative
+    WHERE link.connection_id = representative.connection_id
+      AND link.contact_id = representative.contact_id;
+  ELSIF TG_OP = 'UPDATE' THEN
+    UPDATE public.google_sheet_connection_contacts link
+    SET contact_updated_at = now()
+    FROM (
+      SELECT DISTINCT ON (connection_id) connection_id, contact_id
+      FROM public.google_sheet_connection_contacts
+      WHERE account_id IN (
+        SELECT account_id FROM new_custom_fields
+        UNION
+        SELECT account_id FROM old_custom_fields
+      )
+      ORDER BY connection_id, created_at
+    ) representative
+    WHERE link.connection_id = representative.connection_id
+      AND link.contact_id = representative.contact_id;
+  ELSE
+    UPDATE public.google_sheet_connection_contacts link
+    SET contact_updated_at = now()
+    FROM (
+      SELECT DISTINCT ON (connection_id) connection_id, contact_id
+      FROM public.google_sheet_connection_contacts
+      WHERE account_id IN (SELECT DISTINCT account_id FROM new_custom_fields)
+      ORDER BY connection_id, created_at
+    ) representative
+    WHERE link.connection_id = representative.connection_id
+      AND link.contact_id = representative.contact_id;
+  END IF;
+  RETURN NULL;
+END;
+$;
+
+DROP TRIGGER IF EXISTS google_sheet_field_schema_insert ON public.custom_fields;
+DROP TRIGGER IF EXISTS google_sheet_field_schema_update ON public.custom_fields;
+DROP TRIGGER IF EXISTS google_sheet_field_schema_delete ON public.custom_fields;
+CREATE TRIGGER google_sheet_field_schema_insert
+  AFTER INSERT ON public.custom_fields
+  REFERENCING NEW TABLE AS new_custom_fields
+  FOR EACH STATEMENT EXECUTE FUNCTION public.touch_google_sheet_links_after_custom_field_change();
+CREATE TRIGGER google_sheet_field_schema_update
+  AFTER UPDATE ON public.custom_fields
+  REFERENCING OLD TABLE AS old_custom_fields NEW TABLE AS new_custom_fields
+  FOR EACH STATEMENT EXECUTE FUNCTION public.touch_google_sheet_links_after_custom_field_change();
+CREATE TRIGGER google_sheet_field_schema_delete
+  AFTER DELETE ON public.custom_fields
+  REFERENCING OLD TABLE AS old_custom_fields
+  FOR EACH STATEMENT EXECUTE FUNCTION public.touch_google_sheet_links_after_custom_field_change();
