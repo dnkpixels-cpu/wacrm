@@ -79,12 +79,16 @@ export async function GET(request: Request) {
     const rows = (links ?? []).flatMap((link) => {
       const contact = contactsById.get(link.contact_id)
       if (!contact) return []
+      const contactCustomValues = customByContact.get(contact.id) ?? {}
+      const completeCustomSnapshot = Object.fromEntries(
+        (customFields ?? []).map((field) => [field.field_name, contactCustomValues[field.field_name] ?? '']),
+      )
       const snapshot = {
         name: contact.name ?? '',
         phone: contact.phone ?? '',
         email: contact.email ?? '',
         company: contact.company ?? '',
-        ...(customByContact.get(contact.id) ?? {}),
+        ...completeCustomSnapshot,
       }
       return [{
         ...snapshot,
