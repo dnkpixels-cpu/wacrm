@@ -125,7 +125,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
     UPDATE public.contacts c
@@ -149,7 +149,7 @@ BEGIN
   END IF;
   RETURN NULL;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS google_sheet_touch_contact_after_custom_value_change ON public.contact_custom_values;
 DROP TRIGGER IF EXISTS google_sheet_touch_contact_after_custom_value_insert ON public.contact_custom_values;
@@ -176,7 +176,7 @@ RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
     UPDATE public.google_sheet_connection_contacts link
@@ -212,7 +212,7 @@ BEGIN
   END IF;
   RETURN NULL;
 END;
-$;
+$$;
 
 DROP TRIGGER IF EXISTS google_sheet_field_schema_insert ON public.custom_fields;
 DROP TRIGGER IF EXISTS google_sheet_field_schema_update ON public.custom_fields;
