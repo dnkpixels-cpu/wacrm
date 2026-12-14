@@ -21,8 +21,8 @@
 - Put column headers in row 1. A column named `phone` is required; include the country code.
 - `name`, `phone`, `email`, and `company` map to the standard SutraAPI contact fields.
 - Other columns become shared text custom fields in the account.
-- The connector adds and hides three technical columns: `_sutra_row_id`, `_sutra_sync_state`, and `_sutra_sync_status`.
-- Do not delete or rename the hidden `_sutra_*` columns. They identify the contact and provide the baseline needed to detect conflicting edits.
+- The connector adds two hidden tracking columns (`_sutra_row_id` and `_sutra_sync_state`) and a visible `_sutra_sync_status` column for row-level errors and conflicts.
+- Do not delete or rename the `_sutra_*` columns. They identify the contact and provide the baseline needed to detect conflicting edits.
 - Existing CRM contacts are matched by phone on first import. Empty sheet cells do not erase existing CRM values during that first match.
 - On later syncs, non-conflicting edits move in either direction. If the same field was changed in both places to different values, the row is marked `CONFLICT`; neither side is overwritten. Make the values match in the CRM and sheet to resolve it.
 - The script updates cells in place. It does not clear, sort, or rewrite the sheet, and it leaves unrelated columns and formulas alone.
