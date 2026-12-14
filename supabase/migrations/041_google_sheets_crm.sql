@@ -57,6 +57,7 @@ CREATE TABLE IF NOT EXISTS public.google_sheet_connection_contacts (
   account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
   connection_id uuid NOT NULL REFERENCES public.google_sheet_connections(id) ON DELETE CASCADE,
   contact_id uuid NOT NULL REFERENCES public.contacts(id) ON DELETE CASCADE,
+  contact_updated_at timestamptz NOT NULL DEFAULT now(),
   created_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (connection_id, contact_id)
 );
@@ -92,3 +93,47 @@ BEGIN
       REFERENCES public.contacts(id, account_id) ON DELETE CASCADE;
   END IF;
 END $$;
+
+ALTER TABLE public.google_sheet_connection_contacts
+  ADD COLUMN IF NOT EXISTS contact_updated_at timestamptz NOT NULL DEFAULT now();
+CREATE INDEX IF NOT EXISTS idx_google_sheet_links_changed
+  ON public.google_sheet_connection_contacts(connection_id, contact_updated_at);
+
+CREATE OR REPLACE FUNCTION public.touch_google_sheet_links_after_contact_update()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  UPDATE public.google_sheet_connection_contacts
+  SET contact_updated_at = COALESCE(NEW.updated_at, now())
+  WHERE contact_id = NEW.id;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS google_sheet_links_after_contact_update ON public.contacts;
+CREATE TRIGGER google_sheet_links_after_contact_update
+  AFTER UPDATE OF name, phone, email, company, updated_at ON public.contacts
+  FOR EACH ROW EXECUTE FUNCTION public.touch_google_sheet_links_after_contact_update();
+
+CREATE OR REPLACE FUNCTION public.touch_contact_after_custom_value_change()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  target_contact uuid;
+BEGIN
+  target_contact := CASE WHEN TG_OP = 'DELETE' THEN OLD.contact_id ELSE NEW.contact_id END;
+  UPDATE public.contacts SET updated_at = now() WHERE id = target_contact;
+  RETURN CASE WHEN TG_OP = 'DELETE' THEN OLD ELSE NEW END;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS google_sheet_touch_contact_after_custom_value_change ON public.contact_custom_values;
+CREATE TRIGGER google_sheet_touch_contact_after_custom_value_change
+  AFTER INSERT OR UPDATE OR DELETE ON public.contact_custom_values
+  FOR EACH ROW EXECUTE FUNCTION public.touch_contact_after_custom_value_change();
