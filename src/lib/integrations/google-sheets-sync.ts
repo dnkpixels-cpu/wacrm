@@ -286,7 +286,8 @@ export async function syncSheetRows(
       results[rowIndex] = { row_index: rowIndex, status: 'error', error: 'This contact appears more than once in the same spreadsheet.' }
       errorCount++
       continue
-    }\n    if (!rowId && !normalized) {
+    }
+    if (!rowId && !normalized) {
       results[rowIndex] = { row_index: rowIndex, status: 'skipped', error: 'Add a valid phone number with country code.' }
       continue
     }
@@ -383,7 +384,6 @@ export async function syncSheetRows(
       name: incoming.name || null,
       email: incoming.email || null,
       company: incoming.company || null,
-      phone_normalized: normalized,
     }))
     const { data, error } = await db.from('contacts').insert(insertPayload)
       .select('id,phone_normalized')
@@ -435,7 +435,11 @@ export async function syncSheetRows(
   }
 
   // Apply the changes in sets. Database triggers advance the incremental CRM sync cursor.
-  let contactUpdateFailed = false\n  if (contactUpdates.size) {\n    const { error } = await db.from('contacts').upsert(Array.from(contactUpdates.values()), { onConflict: 'id' })\n    if (error) {\n      contactUpdateFailed = true
+  let contactUpdateFailed = false
+  if (contactUpdates.size) {
+    const { error } = await db.from('contacts').upsert(Array.from(contactUpdates.values()), { onConflict: 'id' })
+    if (error) {
+      contactUpdateFailed = true
       for (const plan of plans) {
         if (!plan.newContact && contactUpdates.has(plan.contactId || '')) {
           results[plan.rowIndex] = { row_index: plan.rowIndex, status: 'error', contact_id: plan.contactId, error: 'Could not update the contact. Check for a duplicate phone number.' }
@@ -445,7 +449,11 @@ export async function syncSheetRows(
     }
   }
 
-  const successfulPlans = plans.filter((plan) => results[plan.rowIndex].status === 'skipped')\n  const failedContactIds = contactUpdateFailed ? new Set(contactUpdates.keys()) : new Set<string>()\n  const applicableCustomUpdates = customUpdates.filter((item) => !failedContactIds.has(item.contact_id))\n  if (applicableCustomUpdates.length) {\n    const { error } = await db.from('contact_custom_values').upsert(applicableCustomUpdates, {
+  const successfulPlans = plans.filter((plan) => results[plan.rowIndex].status === 'skipped')
+  const failedContactIds = contactUpdateFailed ? new Set(contactUpdates.keys()) : new Set<string>()
+  const applicableCustomUpdates = customUpdates.filter((item) => !failedContactIds.has(item.contact_id))
+  if (applicableCustomUpdates.length) {
+    const { error } = await db.from('contact_custom_values').upsert(applicableCustomUpdates, {
       onConflict: 'contact_id,custom_field_id',
     })
     if (error) {
