@@ -1,0 +1,51 @@
+-- Google Sheets CRM connector. Apply only after reviewing this feature branch.
+CREATE TABLE IF NOT EXISTS public.google_sheet_connections (
+  id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+  account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  created_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  name text NOT NULL DEFAULT 'Google Sheets',
+  script_url text NOT NULL,
+  secret_encrypted text NOT NULL,
+  enabled boolean NOT NULL DEFAULT true,
+  last_sync_at timestamptz,
+  last_sync_status text,
+  last_sync_error text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(account_id, script_url)
+);
+CREATE INDEX IF NOT EXISTS idx_google_sheet_connections_due
+  ON public.google_sheet_connections(enabled, last_sync_at);
+
+CREATE TABLE IF NOT EXISTS public.google_sheet_sync_runs (
+  id uuid PRIMARY KEY DEFAULT uuid_generate_v4(),
+  account_id uuid NOT NULL REFERENCES public.accounts(id) ON DELETE CASCADE,
+  connection_id uuid NOT NULL REFERENCES public.google_sheet_connections(id) ON DELETE CASCADE,
+  direction text NOT NULL CHECK (direction IN ('sheets_to_crm','crm_to_sheets')),
+  status text NOT NULL DEFAULT 'running' CHECK (status IN ('running','success','partial','failed')),
+  rows_read integer NOT NULL DEFAULT 0,
+  rows_written integer NOT NULL DEFAULT 0,
+  error text,
+  started_at timestamptz NOT NULL DEFAULT now(),
+  finished_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS idx_google_sheet_sync_runs_account
+  ON public.google_sheet_sync_runs(account_id, started_at DESC);
+
+ALTER TABLE public.google_sheet_connections ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.google_sheet_sync_runs ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS google_sheet_connections_read ON public.google_sheet_connections;
+CREATE POLICY google_sheet_connections_read ON public.google_sheet_connections
+  FOR SELECT USING (public.is_account_member(account_id, 'viewer'));
+DROP POLICY IF EXISTS google_sheet_connections_admin ON public.google_sheet_connections;
+CREATE POLICY google_sheet_connections_admin ON public.google_sheet_connections
+  FOR ALL USING (public.is_account_member(account_id, 'admin'))
+  WITH CHECK (public.is_account_member(account_id, 'admin'));
+DROP POLICY IF EXISTS google_sheet_runs_read ON public.google_sheet_sync_runs;
+CREATE POLICY google_sheet_runs_read ON public.google_sheet_sync_runs
+  FOR SELECT USING (public.is_account_member(account_id, 'viewer'));
+
+DROP TRIGGER IF EXISTS set_google_sheet_connections_updated_at ON public.google_sheet_connections;
+CREATE TRIGGER set_google_sheet_connections_updated_at
+  BEFORE UPDATE ON public.google_sheet_connections
+  FOR EACH ROW EXECUTE FUNCTION public.update_updated_at_column();
