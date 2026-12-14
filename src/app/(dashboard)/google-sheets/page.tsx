@@ -244,8 +244,8 @@ export default function GoogleSheetsPage() {
           <p>4. Paste the deployed URL here. After SutraAPI verifies the sheet, copy the Connection ID and Secret into the script constants.</p>
           <p>5. Save and update the Web App deployment to a new version. Reload the spreadsheet and choose SutraAPI → Install five-minute sync.</p>
           <p>6. Use SutraAPI → Sync now for the first import. Larger sheets continue in batches every five minutes.</p>
-          <p>Keep a <code>phone</code> column with country codes. The connector adds two hidden tracking columns and a visible sync status column; don't delete or rename them.</p>
-          <p>Conflicting edits are marked in the hidden sync status column. The connector does not clear, sort or rewrite the sheet.</p>
+          <p>Keep a <code>phone</code> column with country codes. The connector adds two hidden tracking columns and a visible sync status column; do not delete or rename them.</p>
+          <p>Conflicting edits are marked in the visible sync status column. The connector does not clear, sort or rewrite the sheet.</p>
         </CardContent>
       </Card>
     </div>
