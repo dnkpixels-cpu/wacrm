@@ -8,7 +8,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useFeatureEntitlements } from "@/hooks/use-feature-entitlements";
 import { useTotalUnread } from "@/hooks/use-total-unread";
 import { useUnreadNotifications } from "@/hooks/use-unread-notifications";
-import { Bell, Bot, CalendarDays, Crown, GitBranch, LayoutDashboard, LogOut, MessageSquare, Radio, Settings, Shield, User, UserCog, Users, UsersRound, Workflow, X, Zap } from "lucide-react";
+import { Bell, Bot, CalendarDays, Crown, FileSpreadsheet, GitBranch, LayoutDashboard, LogOut, MessageSquare, Radio, Settings, Shield, User, UserCog, Users, UsersRound, Workflow, X, Zap } from "lucide-react";
 import type { AccountRole } from "@/lib/auth/roles";
 
 const ROLE_CHIP: Record<AccountRole, { icon: typeof Crown; labelKey: string; className: string }> = {
@@ -26,6 +26,7 @@ const navItems: NavItem[] = [
   { href: "/inbox", labelKey: "inbox", icon: MessageSquare },
   { href: "/notifications", labelKey: "notifications", icon: Bell },
   { href: "/contacts", labelKey: "contacts", icon: Users },
+  { href: "/google-sheets", labelKey: "googleSheets", icon: FileSpreadsheet },
   { href: "/sessions", labelKey: "sessions", icon: CalendarDays, feature: "sessions" },
   { href: "/pipelines", labelKey: "pipelines", icon: GitBranch },
   { href: "/broadcasts", labelKey: "broadcasts", icon: Radio },
@@ -76,7 +77,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                 <li key={item.href}>
                   <Link href={item.href} className={cn("flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:py-2", isActive ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground")}>
                     <item.icon className="h-4 w-4" />
-                    <span className="flex-1">{item.href === "/sessions" ? "Sessions" : t(item.labelKey as string)}</span>
+                    <span className="flex-1">{item.href === "/sessions" ? "Sessions" : item.href === "/google-sheets" ? "Google Sheets CRM" : t(item.labelKey as string)}</span>
                     {item.beta && <span aria-label={t("beta")} className="rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-300">{t("beta")}</span>}
                     {showUnreadDot && <span aria-label={t("unreadConversations", { count: totalUnread })} className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" /><span className="relative inline-flex h-2 w-2 rounded-full bg-primary" /></span>}
                     {showNotificationBadge && <span aria-label={t("unreadNotifications", { count: unreadNotifications })} className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">{unreadNotifications > 9 ? "9+" : unreadNotifications}</span>}
