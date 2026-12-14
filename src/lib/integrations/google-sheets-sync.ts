@@ -228,13 +228,15 @@ export async function syncSheetRows(
   const rowContacts = new Map<number, Contact>()
   const allContactIds = new Set<string>()
   const duplicatePhones = new Set<string>()
+  const rowIdCounts = new Map<string, number>()
+  for (const row of rows) { const id = asText(row._sutra_row_id); if (id) rowIdCounts.set(id, (rowIdCounts.get(id) ?? 0) + 1) }
   const phoneCounts = new Map<string, number>()
   for (const phone of normalizedPhonesByRow.values()) phoneCounts.set(phone, (phoneCounts.get(phone) ?? 0) + 1)
 
   for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) {
     const rowId = asText(rows[rowIndex]._sutra_row_id)
     const normalized = normalizedPhonesByRow.get(rowIndex) ?? ''
-    if (normalized && (phoneCounts.get(normalized) ?? 0) > 1 && !rowId) duplicatePhones.add(normalized)
+    if (normalized && (phoneCounts.get(normalized) ?? 0) > 1) duplicatePhones.add(normalized)
     const contact = (rowId ? contactsById.get(rowId) : undefined) ??
       (normalized ? contactsByPhone.get(normalized) : undefined)
     if (contact) {
@@ -281,7 +283,7 @@ export async function syncSheetRows(
     const normalized = normalizedPhonesByRow.get(rowIndex) ?? ''
     const rowId = asText(row._sutra_row_id)
 
-    if (!rowId && !normalized) {
+    if (rowId && (rowIdCounts.get(rowId) ?? 0) > 1) {\n      results[rowIndex] = { row_index: rowIndex, status: 'error', error: 'This contact appears more than once in the same spreadsheet.' }\n      errorCount++\n      continue\n    }\n    if (!rowId && !normalized) {
       results[rowIndex] = { row_index: rowIndex, status: 'skipped', error: 'Add a valid phone number with country code.' }
       continue
     }
@@ -430,9 +432,7 @@ export async function syncSheetRows(
   }
 
   // Apply the changes in sets. Database triggers advance the incremental CRM sync cursor.
-  if (contactUpdates.size) {
-    const { error } = await db.from('contacts').upsert(Array.from(contactUpdates.values()), { onConflict: 'id' })
-    if (error) {
+  let contactUpdateFailed = false\n  if (contactUpdates.size) {\n    const { error } = await db.from('contacts').upsert(Array.from(contactUpdates.values()), { onConflict: 'id' })\n    if (error) {\n      contactUpdateFailed = true
       for (const plan of plans) {
         if (!plan.newContact && contactUpdates.has(plan.contactId || '')) {
           results[plan.rowIndex] = { row_index: plan.rowIndex, status: 'error', contact_id: plan.contactId, error: 'Could not update the contact. Check for a duplicate phone number.' }
@@ -442,9 +442,7 @@ export async function syncSheetRows(
     }
   }
 
-  const successfulPlans = plans.filter((plan) => results[plan.rowIndex].status === 'skipped')
-  if (customUpdates.length) {
-    const { error } = await db.from('contact_custom_values').upsert(customUpdates, {
+  const successfulPlans = plans.filter((plan) => results[plan.rowIndex].status === 'skipped')\n  const failedContactIds = contactUpdateFailed ? new Set(contactUpdates.keys()) : new Set<string>()\n  const applicableCustomUpdates = customUpdates.filter((item) => !failedContactIds.has(item.contact_id))\n  if (applicableCustomUpdates.length) {\n    const { error } = await db.from('contact_custom_values').upsert(applicableCustomUpdates, {
       onConflict: 'contact_id,custom_field_id',
     })
     if (error) {
