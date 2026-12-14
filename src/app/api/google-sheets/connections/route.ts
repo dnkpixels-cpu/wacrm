@@ -20,10 +20,11 @@ function trustedGoogleUrl(value: string): URL | null {
 }
 
 async function fetchScriptMetadata(scriptUrl: string): Promise<Record<string, unknown>> {
-  let current = trustedGoogleUrl(scriptUrl)
-  if (!current) throw new Error('Use the deployed Google Apps Script Web App URL ending in /exec.')
+  const parsedUrl = trustedGoogleUrl(scriptUrl)
+  if (!parsedUrl) throw new Error('Use the deployed Google Apps Script Web App URL ending in /exec.')
+  let currentUrl: URL = parsedUrl
   for (let attempt = 0; attempt < 5; attempt++) {
-    const response = await fetch(current, {
+    const response: Response = await fetch(currentUrl.href, {
       method: 'GET',
       redirect: 'manual',
       cache: 'no-store',
@@ -31,14 +32,14 @@ async function fetchScriptMetadata(scriptUrl: string): Promise<Record<string, un
       headers: { Accept: 'application/json' },
     })
     if ([301, 302, 303, 307, 308].includes(response.status)) {
-      const location = response.headers.get('location')
-      if (!location) throw new Error('Google returned an invalid deployment redirect.')
-      const next = new URL(location, current)
-      if (next.protocol !== 'https:' || next.username || next.password ||
-        !['script.google.com', 'script.googleusercontent.com'].includes(next.hostname)) {
+      const redirectLocation: string | null = response.headers.get('location')
+      if (!redirectLocation) throw new Error('Google returned an invalid deployment redirect.')
+      const nextUrl: URL = new URL(redirectLocation, currentUrl.href)
+      if (nextUrl.protocol !== 'https:' || nextUrl.username || nextUrl.password ||
+        !['script.google.com', 'script.googleusercontent.com'].includes(nextUrl.hostname)) {
         throw new Error('Google Apps Script redirected to an untrusted host.')
       }
-      current = next
+      currentUrl = nextUrl
       continue
     }
     if (!response.ok) throw new Error('Could not read your Apps Script deployment. Check that it is deployed as a Web App.')
