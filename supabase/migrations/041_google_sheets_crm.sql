@@ -190,20 +190,14 @@ BEGIN
     WHERE link.connection_id = representative.connection_id
       AND link.contact_id = representative.contact_id;
   ELSIF TG_OP = 'UPDATE' THEN
+    -- A rename/type change may affect values on every linked contact.
     UPDATE public.google_sheet_connection_contacts link
     SET contact_updated_at = now()
-    FROM (
-      SELECT DISTINCT ON (connection_id) connection_id, contact_id
-      FROM public.google_sheet_connection_contacts
-      WHERE account_id IN (
-        SELECT account_id FROM new_custom_fields
-        UNION
-        SELECT account_id FROM old_custom_fields
-      )
-      ORDER BY connection_id, created_at
-    ) representative
-    WHERE link.connection_id = representative.connection_id
-      AND link.contact_id = representative.contact_id;
+    WHERE link.account_id IN (
+      SELECT account_id FROM new_custom_fields
+      UNION
+      SELECT account_id FROM old_custom_fields
+    );
   ELSE
     UPDATE public.google_sheet_connection_contacts link
     SET contact_updated_at = now()
