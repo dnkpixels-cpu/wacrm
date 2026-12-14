@@ -149,7 +149,8 @@ async function findContact(
     if (data) return { contact: data, isNew: false }
   }
 
-  const phone = asText(row.phone ?? row.Phone)
+  const phoneEntry = Object.entries(row).find(([key]) => keyOf(key) === 'phone')
+  const phone = asText(phoneEntry?.[1])
   const normalized = normalizePhone(phone)
   if (!normalized || !/^[1-9]\d{6,14}$/.test(normalized)) {
     return { contact: null, isNew: false }
