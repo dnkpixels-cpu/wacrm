@@ -215,7 +215,7 @@ export default function GoogleSheetsPage() {
                   </div>
                   <div className="flex items-center gap-2">
                     <Badge variant={connection.enabled ? 'default' : 'secondary'}>
-                      {!connection.enabled ? 'Paused' : connection.last_sync_status || 'Connected'}
+                      {!connection.enabled ? 'Paused' : connection.last_sync_status === 'setup_pending' ? 'Setup pending' : connection.last_sync_status || 'Connected'}
                     </Badge>
                     {canEditSettings ? (
                       <>
