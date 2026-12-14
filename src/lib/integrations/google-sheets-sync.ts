@@ -377,7 +377,7 @@ export async function syncSheetRows(
   // Insert all genuinely new sheet contacts in one database round trip.
   const insertedByPhone = new Map<string, string>()
   if (newRows.length) {
-    const insertPayload = newRows.map(({ incoming, normalized }) => ({
+    const insertPayload = newRows.map(({ incoming }) => ({
       account_id: accountId,
       user_id: userId,
       phone: incoming.phone,
